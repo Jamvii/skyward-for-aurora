@@ -349,17 +349,23 @@ mod sys {
         // What shows there now, if anything, is another mount, which park
         // left as it was.
         parked.privatized.retain(|p| p != target);
+        // File-backed mounts are workarounds over a file inside the very
+        // filesystem being released (Aurora's rfkill.ko is one). Moving
+        // them back would keep the old device-mapper device busy, so drop
+        // them here; the next recovery recreates the workaround if needed.
+        let (files, folders): (Vec<_>, Vec<_>) = parked
+            .moved
+            .into_iter()
+            .partition(|(_, _, is_dir)| !*is_dir);
+        parked.moved = folders;
+        for (_, at, _) in files {
+            let _ = umount_detach(&at);
+            let _ = fs::remove_file(&at);
+        }
         // What shows at `target` now may lack a folder one of them was on,
         // as the recovery's own root lacks a phone partition's folders.
-        for (home, _, is_dir) in &parked.moved {
-            if *is_dir {
-                fs::create_dir_all(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
-            } else {
-                if let Some(parent) = home.parent() {
-                    fs::create_dir_all(parent).with_context(|| format!("make {} to keep the mount there", parent.display()))?;
-                }
-                fs::File::create(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
-            }
+        for (home, _, _) in &parked.moved {
+            fs::create_dir_all(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
         }
         unpark(parked)
     }

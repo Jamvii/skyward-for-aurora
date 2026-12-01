@@ -8,6 +8,9 @@
 - The installer parks file-backed mounts such as
   `/system_dlkm/flatten/lib/modules/rfkill.ko` on a file rather than a
   directory, so moving them out of the way no longer fails with EINVAL.
+- When releasing a partition, file-backed mounts parked from inside it are
+  dropped instead of moved back, so the old device-mapper device is no
+  longer kept busy and can be removed.
 ## 0.3.6 — Aurora
 
 - The AERA reload button navigates to the last loaded URL, so it works even
