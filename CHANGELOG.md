@@ -5,6 +5,9 @@
 - Installer closes the AERA worker before writing a slot and falls back to a
   lazy detach when `/mnt/system_ext` is still busy through another mount
   namespace. The service files already pinned stay in memory.
+- The installer parks file-backed mounts such as
+  `/system_dlkm/flatten/lib/modules/rfkill.ko` on a file rather than a
+  directory, so moving them out of the way no longer fails with EINVAL.
 ## 0.3.6 — Aurora
 
 - The AERA reload button navigates to the last loaded URL, so it works even

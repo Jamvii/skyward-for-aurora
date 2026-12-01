@@ -245,7 +245,7 @@ mod sys {
     #[derive(Default)]
     struct Parked {
         /// Original mount point and where it waits.
-        moved: Vec<(PathBuf, PathBuf)>,
+        moved: Vec<(PathBuf, PathBuf, bool)>,
         /// Shared mounts made private for the moves.
         privatized: Vec<PathBuf>,
     }
@@ -273,17 +273,29 @@ mod sys {
         }
         for (i, m) in top.iter().enumerate() {
             let at = Path::new(PARK).join(i.to_string());
-            fs::create_dir_all(&at).with_context(|| format!("create {}", at.display()))?;
+            let is_dir = fs::metadata(&m.mount_point).map(|m| m.is_dir()).unwrap_or(true);
+            if is_dir {
+                fs::create_dir_all(&at).with_context(|| format!("create {}", at.display()))?;
+            } else {
+                if let Some(parent) = at.parent() {
+                    fs::create_dir_all(parent).with_context(|| format!("create {}", parent.display()))?;
+                }
+                fs::File::create(&at).with_context(|| format!("create {}", at.display()))?;
+            }
             move_mount(&m.mount_point, &at)?;
-            parked.moved.push((m.mount_point.clone(), at));
+            parked.moved.push((m.mount_point.clone(), at, is_dir));
         }
         Ok(parked)
     }
 
     fn unpark(parked: Parked) -> Result<()> {
-        for (home, at) in &parked.moved {
+        for (home, at, is_dir) in &parked.moved {
             move_mount(at, home)?;
-            fs::remove_dir(at).with_context(|| format!("remove {}", at.display()))?;
+            if *is_dir {
+                fs::remove_dir(at).with_context(|| format!("remove {}", at.display()))?;
+            } else {
+                fs::remove_file(at).with_context(|| format!("remove {}", at.display()))?;
+            }
         }
         if !parked.moved.is_empty() {
             fs::remove_dir(PARK).with_context(|| format!("remove {PARK}"))?;
@@ -306,7 +318,7 @@ mod sys {
                 return Err(e);
             }
         };
-        if let Some((home, _)) = parked.moved.iter().find(|(home, _)| !home.is_dir()) {
+        if let Some((home, _, _)) = parked.moved.iter().find(|(home, _, _)| !home.is_dir()) {
             let home = home.clone();
             umount(target)?;
             unpark(parked)?;
@@ -339,8 +351,15 @@ mod sys {
         parked.privatized.retain(|p| p != target);
         // What shows at `target` now may lack a folder one of them was on,
         // as the recovery's own root lacks a phone partition's folders.
-        for (home, _) in &parked.moved {
-            fs::create_dir_all(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
+        for (home, _, is_dir) in &parked.moved {
+            if *is_dir {
+                fs::create_dir_all(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
+            } else {
+                if let Some(parent) = home.parent() {
+                    fs::create_dir_all(parent).with_context(|| format!("make {} to keep the mount there", parent.display()))?;
+                }
+                fs::File::create(home).with_context(|| format!("make {} to keep the mount there", home.display()))?;
+            }
         }
         unpark(parked)
     }
