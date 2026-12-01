@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Installer closes the AERA worker before writing a slot and falls back to a
+  lazy detach when `/mnt/system_ext` is still busy through another mount
+  namespace. The service files already pinned stay in memory.
 ## 0.3.6 — Aurora
 
 - The AERA reload button navigates to the last loaded URL, so it works even

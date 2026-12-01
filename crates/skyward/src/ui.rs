@@ -3506,7 +3506,23 @@ impl Pages<'_> {
     /// internal storage go, which the page is told otherwise.
     fn may_install(&mut self, now: u64) -> Result<bool> {
         ensure!(self.installer.is_none(), "an installer is running already");
+        self.close_aera_for_install();
         withhold(&mut self.transfer, &mut self.app, now)
+    }
+
+    /// An installer writes over the slot's partitions. End the AERA worker
+    /// first so its jail mount namespace cannot keep /mnt/system_ext busy.
+    fn close_aera_for_install(&mut self) {
+        if self.aera.is_some() {
+            Self::aera_log("browser closed for install");
+            self.aera = None;
+            self.aera_frame_at = None;
+            self.app.state.aera.started = false;
+            self.app.state.aera.frame = None;
+            self.app.state.aera.keyboard = None;
+            self.app.state.aera.address_open = false;
+            self.app.state.aera.panel = None;
+        }
     }
 
     /// Erase all user data, as the page the system's request showed asks.
