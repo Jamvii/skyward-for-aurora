@@ -1,12 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.7 — Aurora
 
 - Aurora's rfkill helper now picks the module directory for the running
   kernel (`uname -r`). Android 17's system_dlkm carries more than one kernel
   directory; the old first-directory choice loaded the wrong rfkill.ko and
   failed with EACCES, leaving WLAN unable to start.
-## Unreleased
 
 - Installer closes the AERA worker before writing a slot and falls back to a
   lazy detach when `/mnt/system_ext` is still busy through another mount
