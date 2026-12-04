@@ -399,8 +399,20 @@ pub fn release_partitions(slot: Slot, busy: &[PathBuf]) -> Result<()> {
         if busy.contains(&m.mount_point) {
             mount::umount_detach_over(&m.mount_point)?;
         } else {
-            mount::umount_over(&m.mount_point)?;
-            snapshots::unmap_snapshot(&m.partition)?;
+            match mount::umount_over(&m.mount_point) {
+                Ok(()) => snapshots::unmap_snapshot(&m.partition)?,
+                Err(e) => {
+                    // A mount can stay busy through a reference in another
+                    // mount namespace even when no process has a file open.
+                    // Files the phone's services need were pinned already;
+                    // detach this namespace's view and carry on.
+                    eprintln!("unmount {} is busy, detaching: {e:#}", m.mount_point.display());
+                    mount::umount_detach_over(&m.mount_point)?;
+                    // A snapshot that cannot be removed yet is left for the
+                    // next recovery; the install itself can still proceed.
+                    let _ = snapshots::unmap_snapshot(&m.partition);
+                }
+            }
         }
     }
     Ok(())
